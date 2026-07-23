@@ -24,6 +24,10 @@ std::vector<Trade> OrderBook::add_order(Order order) {
     if (order.quantity <= 0 || order.price_ticks < 0 || order.order_id.empty()) {
         throw std::invalid_argument("order must have an id, positive quantity, and non-negative price");
     }
+    if (active_order_ids_.count(order.order_id) != 0) {
+        throw std::invalid_argument("order id is already active: " + order.order_id);
+    }
+    order.sequence = next_sequence_++;
 
     std::vector<Trade> trades;
     auto& opposite = order.side == Side::Buy ? sells_ : buys_;
@@ -42,14 +46,33 @@ std::vector<Trade> OrderBook::add_order(Order order) {
                           resting.price_ticks, fill, order.timestamp});
         order.quantity -= fill;
         resting.quantity -= fill;
-        if (resting.quantity == 0) opposite.erase(opposite.begin());
+        if (resting.quantity == 0) {
+            active_order_ids_.erase(resting.order_id);
+            opposite.erase(opposite.begin());
+        }
     }
 
     if (order.quantity > 0) {
+        active_order_ids_.insert(order.order_id);
         (order.side == Side::Buy ? buys_ : sells_).push_back(std::move(order));
         sort_books(order.side == Side::Buy ? buys_ : sells_, order.side);
     }
     return trades;
+}
+
+bool OrderBook::cancel_order(const std::string& order_id) {
+    if (active_order_ids_.count(order_id) == 0) return false;
+    auto remove = [&order_id](std::vector<Order>& orders) {
+        const auto it = std::find_if(orders.begin(), orders.end(), [&order_id](const Order& order) {
+            return order.order_id == order_id;
+        });
+        if (it == orders.end()) return false;
+        orders.erase(it);
+        return true;
+    };
+    const bool removed = remove(buys_) || remove(sells_);
+    if (removed) active_order_ids_.erase(order_id);
+    return removed;
 }
 
 } // namespace ledgerbook

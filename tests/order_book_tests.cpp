@@ -36,9 +36,21 @@ void does_not_cross_and_formats_prices() {
     assert(format_price_ticks(parse_price_ticks("101.25000000")) == "101.25");
 }
 
+void cancels_active_orders_only() {
+    OrderBook book;
+    book.add_order(order("b1", Side::Buy, "100", 5, "1", 0));
+    assert(book.cancel_order("b1"));
+    assert(book.resting_buys().empty());
+    assert(!book.cancel_order("b1"));
+    book.add_order(order("b1", Side::Buy, "100", 2, "2", 1));
+    const auto trades = book.add_order(order("s1", Side::Sell, "99", 2, "3", 2));
+    assert(trades.size() == 1 && !book.cancel_order("b1"));
+}
+
 int main() {
     matches_price_time_and_partial_fills();
     prefers_best_price_before_time();
     does_not_cross_and_formats_prices();
+    cancels_active_orders_only();
     std::cout << "All ledgerbook tests passed\n";
 }

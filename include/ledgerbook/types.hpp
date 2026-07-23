@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <string>
+#include <vector>
 
 namespace ledgerbook {
 
@@ -23,6 +24,11 @@ struct Trade {
     std::int64_t price_ticks;
     std::int64_t quantity;
     std::string timestamp;
+};
+
+struct OrderBookSnapshot {
+    std::vector<Order> buys;
+    std::vector<Order> sells;
 };
 
 } // namespace ledgerbook
