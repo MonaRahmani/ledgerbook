@@ -32,6 +32,18 @@ std::string csv_escape(const std::string& value) {
     return escaped + '"';
 }
 
+OrderType parse_order_type(const std::string& value) {
+    if (value.empty() || value == "limit") return OrderType::Limit;
+    if (value == "market") return OrderType::Market;
+    throw std::runtime_error("order_type must be limit or market");
+}
+
+TimeInForce parse_time_in_force(const std::string& value) {
+    if (value.empty() || value == "gtc") return TimeInForce::GoodTilCancelled;
+    if (value == "ioc") return TimeInForce::ImmediateOrCancel;
+    throw std::runtime_error("time_in_force must be gtc or ioc");
+}
+
 } // namespace
 
 std::int64_t parse_price_ticks(const std::string& value) {
@@ -64,14 +76,16 @@ std::vector<Order> read_orders_csv(const std::string& path) {
     if (!input) throw std::runtime_error("cannot open orders file: " + path);
     std::string line;
     if (!std::getline(input, line)) throw std::runtime_error("orders file is empty");
-    if (split_csv(line) != std::vector<std::string>{"order_id", "side", "price", "quantity", "timestamp"})
-        throw std::runtime_error("orders CSV header must be order_id,side,price,quantity,timestamp");
+    const auto header = split_csv(line);
+    const bool extended = header == std::vector<std::string>{"order_id", "side", "price", "quantity", "timestamp", "order_type", "time_in_force"};
+    if (!extended && header != std::vector<std::string>{"order_id", "side", "price", "quantity", "timestamp"})
+        throw std::runtime_error("orders CSV header must contain the standard five columns, optionally followed by order_type,time_in_force");
     std::vector<Order> orders;
     std::uint64_t sequence = 0;
     while (std::getline(input, line)) {
         if (line.empty()) continue;
         const auto fields = split_csv(line);
-        if (fields.size() != 5) throw std::runtime_error("orders CSV row must contain 5 columns");
+        if (fields.size() != (extended ? 7u : 5u)) throw std::runtime_error("orders CSV row does not match its header");
         Side side;
         if (fields[1] == "buy") side = Side::Buy;
         else if (fields[1] == "sell") side = Side::Sell;
@@ -79,7 +93,10 @@ std::vector<Order> read_orders_csv(const std::string& path) {
         std::int64_t quantity;
         try { std::size_t used = 0; quantity = std::stoll(fields[3], &used); if (used != fields[3].size()) throw std::invalid_argument("bad quantity"); }
         catch (...) { throw std::invalid_argument("invalid quantity: " + fields[3]); }
-        orders.push_back({fields[0], side, parse_price_ticks(fields[2]), quantity, fields[4], sequence++});
+        const auto type = extended ? parse_order_type(fields[5]) : OrderType::Limit;
+        const auto time_in_force = extended ? parse_time_in_force(fields[6]) : TimeInForce::GoodTilCancelled;
+        const auto price = type == OrderType::Market && fields[2].empty() ? 0 : parse_price_ticks(fields[2]);
+        orders.push_back({fields[0], side, price, quantity, fields[4], sequence++, type, time_in_force});
     }
     return orders;
 }

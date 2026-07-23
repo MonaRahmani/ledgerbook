@@ -47,10 +47,37 @@ void cancels_active_orders_only() {
     assert(trades.size() == 1 && !book.cancel_order("b1"));
 }
 
+void market_orders_take_best_prices_without_resting() {
+    OrderBook book;
+    book.add_order(order("s1", Side::Sell, "101", 2, "1", 0));
+    book.add_order(order("s2", Side::Sell, "102", 3, "2", 1));
+    auto market = order("m1", Side::Buy, "0", 4, "3", 2);
+    market.type = OrderType::Market;
+    market.time_in_force = TimeInForce::ImmediateOrCancel;
+    const auto trades = book.add_order(market);
+    assert(trades.size() == 2);
+    assert(trades[0].sell_order_id == "s1" && trades[0].price_ticks == parse_price_ticks("101") && trades[0].quantity == 2);
+    assert(trades[1].sell_order_id == "s2" && trades[1].price_ticks == parse_price_ticks("102") && trades[1].quantity == 2);
+    assert(book.resting_sells().size() == 1 && book.resting_sells()[0].order_id == "s2" && book.resting_sells()[0].quantity == 1);
+    assert(book.resting_buys().empty());
+}
+
+void immediate_or_cancel_drops_unfilled_quantity() {
+    OrderBook book;
+    book.add_order(order("s1", Side::Sell, "100", 2, "1", 0));
+    auto ioc = order("b1", Side::Buy, "101", 5, "2", 1);
+    ioc.time_in_force = TimeInForce::ImmediateOrCancel;
+    const auto trades = book.add_order(ioc);
+    assert(trades.size() == 1 && trades[0].quantity == 2);
+    assert(book.resting_buys().empty());
+}
+
 int main() {
     matches_price_time_and_partial_fills();
     prefers_best_price_before_time();
     does_not_cross_and_formats_prices();
     cancels_active_orders_only();
+    market_orders_take_best_prices_without_resting();
+    immediate_or_cancel_drops_unfilled_quantity();
     std::cout << "All ledgerbook tests passed\n";
 }

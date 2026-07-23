@@ -21,8 +21,9 @@ void OrderBook::sort_books(std::vector<Order>& orders, Side side) {
 }
 
 std::vector<Trade> OrderBook::add_order(Order order) {
-    if (order.quantity <= 0 || order.price_ticks < 0 || order.order_id.empty()) {
-        throw std::invalid_argument("order must have an id, positive quantity, and non-negative price");
+    if (order.quantity <= 0 || order.order_id.empty() ||
+        (order.type == OrderType::Limit && order.price_ticks < 0)) {
+        throw std::invalid_argument("order must have an id, positive quantity, and a valid price");
     }
     if (active_order_ids_.count(order.order_id) != 0) {
         throw std::invalid_argument("order id is already active: " + order.order_id);
@@ -33,6 +34,7 @@ std::vector<Trade> OrderBook::add_order(Order order) {
     auto& opposite = order.side == Side::Buy ? sells_ : buys_;
     const auto crosses = [&]() {
         if (opposite.empty()) return false;
+        if (order.type == OrderType::Market) return true;
         return order.side == Side::Buy ? order.price_ticks >= opposite.front().price_ticks
                                        : order.price_ticks <= opposite.front().price_ticks;
     };
@@ -52,7 +54,8 @@ std::vector<Trade> OrderBook::add_order(Order order) {
         }
     }
 
-    if (order.quantity > 0) {
+    if (order.quantity > 0 && order.type == OrderType::Limit &&
+        order.time_in_force == TimeInForce::GoodTilCancelled) {
         active_order_ids_.insert(order.order_id);
         (order.side == Side::Buy ? buys_ : sells_).push_back(std::move(order));
         sort_books(order.side == Side::Buy ? buys_ : sells_, order.side);

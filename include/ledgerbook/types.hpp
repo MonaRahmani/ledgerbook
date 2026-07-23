@@ -7,14 +7,18 @@
 namespace ledgerbook {
 
 enum class Side { Buy, Sell };
+enum class OrderType { Limit, Market };
+enum class TimeInForce { GoodTilCancelled, ImmediateOrCancel };
 
 struct Order {
     std::string order_id;
     Side side;
-    std::int64_t price_ticks;
+    std::int64_t price_ticks = 0;
     std::int64_t quantity;
     std::string timestamp;
     std::uint64_t sequence = 0;
+    OrderType type = OrderType::Limit;
+    TimeInForce time_in_force = TimeInForce::GoodTilCancelled;
 };
 
 struct Trade {

@@ -36,7 +36,9 @@ std::string order_json(const Order& order) {
     out << "{\"order_id\":\"" << json_escape(order.order_id) << "\",\"side\":\""
         << (order.side == Side::Buy ? "buy" : "sell") << "\",\"price\":\""
         << format_price_ticks(order.price_ticks) << "\",\"quantity\":" << order.quantity
-        << ",\"timestamp\":\"" << json_escape(order.timestamp) << "\"}";
+        << ",\"timestamp\":\"" << json_escape(order.timestamp) << "\",\"order_type\":\""
+        << (order.type == OrderType::Market ? "market" : "limit") << "\",\"time_in_force\":\""
+        << (order.time_in_force == TimeInForce::ImmediateOrCancel ? "ioc" : "gtc") << "\"}";
     return out.str();
 }
 
@@ -66,14 +68,24 @@ std::string field(const std::string& body, const std::string& key) {
     return body.substr(value, end == std::string::npos ? std::string::npos : end - value);
 }
 
+std::string optional_field(const std::string& body, const std::string& key, const std::string& default_value) {
+    if (body.find("\"" + key + "\":") == std::string::npos) return default_value;
+    return field(body, key);
+}
+
 Order parse_order_json(const std::string& body) {
     const auto side = field(body, "side");
     if (side != "buy" && side != "sell") throw std::invalid_argument("side must be buy or sell");
     std::size_t used = 0; const auto quantity_text = field(body, "quantity");
     const auto quantity = std::stoll(quantity_text, &used);
     if (used != quantity_text.size()) throw std::invalid_argument("invalid quantity");
+    const auto type_text = optional_field(body, "order_type", "limit");
+    const auto type = type_text == "market" ? OrderType::Market : type_text == "limit" ? OrderType::Limit : throw std::invalid_argument("order_type must be limit or market");
+    const auto tif_text = optional_field(body, "time_in_force", type == OrderType::Market ? "ioc" : "gtc");
+    const auto time_in_force = tif_text == "ioc" ? TimeInForce::ImmediateOrCancel : tif_text == "gtc" ? TimeInForce::GoodTilCancelled : throw std::invalid_argument("time_in_force must be gtc or ioc");
+    const auto price_text = optional_field(body, "price", "");
     return {field(body, "order_id"), side == "buy" ? Side::Buy : Side::Sell,
-            parse_price_ticks(field(body, "price")), quantity, field(body, "timestamp")};
+            type == OrderType::Market && price_text.empty() ? 0 : parse_price_ticks(price_text), quantity, field(body, "timestamp"), 0, type, time_in_force};
 }
 
 std::string response(const std::string& status, const std::string& type, const std::string& body) {
